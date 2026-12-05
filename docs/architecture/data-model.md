@@ -2,11 +2,15 @@
 
 O schema é gerenciado exclusivamente por migrations do Flyway (`backend/opengrana/src/main/resources/db/migration`). O Hibernate roda com `ddl-auto: validate`, apenas conferindo se as entidades batem com o banco.
 
-> **Status:** `users` e `accounts` estão implementados. Transações, snapshots e conciliação ainda não entraram neste bloco.
+> **Status:** `users`, `accounts`, `transactions`, `transaction_revisions` e `transaction_matches` estão modelados na migration V3. Endpoints e purga ainda estão nas issues #35 e #36.
 
 ```mermaid
 erDiagram
     USERS ||--o{ ACCOUNTS : possui
+    ACCOUNTS ||--o{ TRANSACTIONS : registra
+    TRANSACTIONS ||--o{ TRANSACTION_REVISIONS : audita
+    TRANSACTIONS ||--o| TRANSACTION_MATCHES_MANUAL : conciliada_como_manual
+    TRANSACTIONS ||--o| TRANSACTION_MATCHES_EXTERNAL : conciliada_como_externa
 
     USERS {
         bigint id PK
@@ -37,9 +41,45 @@ erDiagram
         timestamp created_at
         timestamp updated_at
     }
+
+    TRANSACTIONS {
+        bigint id PK
+        uuid public_id UK
+        bigint account_id FK
+        numeric amount
+        varchar currency
+        date posted_at
+        varchar description
+        varchar source
+        varchar external_id
+        varchar connection_id
+        varchar provider_status
+        boolean ignored
+        timestamp deleted_at
+        bigint version
+        timestamp created_at
+        timestamp updated_at
+    }
+
+    TRANSACTION_REVISIONS {
+        bigint id PK
+        bigint transaction_id FK
+        varchar changed_by
+        timestamp changed_at
+        jsonb before_json
+        jsonb after_json
+    }
+
+    TRANSACTION_MATCHES_MANUAL {
+        bigint id PK
+        bigint manual_transaction_id FK
+        bigint external_transaction_id FK
+        varchar confirmed_by
+        timestamp confirmed_at
+    }
 ```
 
-`external_id` e `item_id` são reservas para o Open Finance: respectivamente o id da conta e o id da conexão na Pluggy. Contas manuais têm ambos nulos.
+`accounts.external_id`/`item_id` reservam o vínculo com a Pluggy. Em `transactions`, `external_id` e `connection_id` são preenchidos apenas para origem `OPEN_FINANCE`.
 
 ## Enums
 
@@ -49,6 +89,9 @@ erDiagram
 | `AccountType` | `CHECKING`, `SAVINGS`, `CREDIT_CARD`, `INVESTMENT`, `CASH` | `EnumType.STRING` |
 | `AccountStatus` | `ACTIVE`, `ARCHIVED`, `CLOSED` | `EnumType.STRING` |
 | `AccountSource` | `MANUAL`, `PLUGGY` | `EnumType.STRING` |
+| `TransactionSource` | `MANUAL`, `OPEN_FINANCE` | `EnumType.STRING` |
+| `ProviderStatus` | `POSTED`, `PENDING`, `REVERSED` | `EnumType.STRING` |
+| `ChangedBy` | `USER`, `PROVIDER`, `SYSTEM` | `EnumType.STRING` |
 
 ## Convenções
 
